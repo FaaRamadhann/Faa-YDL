@@ -573,16 +573,12 @@ def build_download_command(
                 args += [
                     "-f",
                     "hls-1430-0",
-                    "--remux-video",
-                    "mp4",
                 ]
 
             elif vid_quality == "720p":
                 args += [
                     "-f",
                     "hls-625-0",
-                    "--remux-video",
-                    "mp4",
                 ]
 
             else:
@@ -590,8 +586,6 @@ def build_download_command(
                     "-f",
                     "hls-1430-0/"
                     "hls-625-0",
-                    "--remux-video",
-                    "mp4",
                 ]
 
         else:
