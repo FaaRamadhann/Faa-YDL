@@ -79,6 +79,54 @@ else:
     YTDLP_CMD = None
 
 
+# JavaScript runtime untuk YouTube nsig/PO-token (deno > node > quickjs > bun).
+# Nama runtime harus sesuai yang dikenali yt-dlp (quickjs, bukan qjs).
+JS_RUNTIMES = (
+    ("deno", ("deno",)),
+    ("node", ("node",)),
+    ("quickjs", ("qjs", "quickjs")),
+    ("bun", ("bun",)),
+)
+JS_RUNTIME = None
+for _js_name, _js_bins in JS_RUNTIMES:
+    for _js_bin in _js_bins:
+        _js_path = shutil.which(_js_bin)
+        if _js_path:
+            JS_RUNTIME = (_js_name, _js_path)
+            break
+    if JS_RUNTIME:
+        break
+
+_REMOTE_SUPPORT = None
+
+
+def has_remote_components():
+    """True bila yt-dlp mendukung --remote-components (solver EJS)."""
+    global _REMOTE_SUPPORT
+    if _REMOTE_SUPPORT is None:
+        _REMOTE_SUPPORT = False
+        if YTDLP_CMD:
+            try:
+                _p = subprocess.run(
+                    YTDLP_CMD + ["--help"],
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                _REMOTE_SUPPORT = "--remote-components" in (_p.stdout + _p.stderr)
+            except Exception:
+                _REMOTE_SUPPORT = False
+    return _REMOTE_SUPPORT
+
+
+def js_args():
+    """Argumen tambahan yt-dlp untuk JS runtime + solver EJS."""
+    extra = []
+    if JS_RUNTIME:
+        extra += ["--js-runtimes", JS_RUNTIME[0] + ":" + JS_RUNTIME[1]]
+        if has_remote_components():
+            extra += ["--remote-components", "ejs:github"]
+    return extra
+
+
 # ============================================================
 # WEB JOB STORAGE
 # ============================================================
@@ -525,9 +573,10 @@ def build_download_command(
 
     args = [
         "--ignore-errors",
-        "--extractor-args",
-        "youtube:player_client=android",
+        "--newline",
     ]
+
+    args += js_args()
 
     if not is_playlist:
         args.append("--no-playlist")
@@ -553,6 +602,8 @@ def build_download_command(
         )
 
         args += [
+            "-f",
+            "ba/b",
             "-x",
             "--audio-format",
             "mp3",
@@ -567,25 +618,28 @@ def build_download_command(
             else "best"
         )
 
-        if vid_quality == "1080p":
-            args += [
-                "-f",
-                "bv*[height<=1080]+ba/"
-                "b[height<=1080]",
-            ]
+        _qh = vid_quality[:-1] if vid_quality.endswith("p") else ""
 
-        elif vid_quality == "720p":
+        if _qh.isdigit():
             args += [
                 "-f",
-                "bv*[height<=720]+ba/"
-                "b[height<=720]",
+                "bv*[height<=%s]+ba/b[height<=%s]"
+                % (_qh, _qh),
             ]
 
         else:
             args += [
                 "-f",
-                "best",
+                "bv*+ba/b",
             ]
+
+    if fmt == "mp4":
+        args += [
+            "-S",
+            "vcodec:h264,res,acodec:m4a",
+            "--merge-output-format",
+            "mp4",
+        ]
 
     args += [
         "-o",

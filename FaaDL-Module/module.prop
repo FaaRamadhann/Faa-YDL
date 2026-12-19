@@ -1,6 +1,6 @@
 id=faadl
 name=Faa YTDownloader (FYDL)
-version=1.2.3
-versionCode=14
+version=1.2.4
+versionCode=15
 author=Faa Ramadhan
-description=Download audio/video YouTube langsung ke /sdcard/Download/FaaDL. Termasuk ffmpeg, python, yt-dlp system-wide + aplikasi manager FYDL (otomatis terinstall).
+description=Download audio/video YouTube langsung ke /sdcard/Download/FaaDL. Edisi Full: ffmpeg, Python 3.15, yt-dlp, QuickJS, CLI fdl, + aplikasi manager FYDL (otomatis terinstall).

@@ -483,12 +483,12 @@ public class MainActivity extends Activity {
             if (interp == null) {
                 File fpy = PyDl.stageFaapy(this, dbgL);
                 if (fpy == null) throw new Exception("faapy tidak ada");
-                interp = new File(fpy, "bin/python3.14");
+                interp = new File(fpy, "bin/python3.15");
                 File lib = new File(fpy, "lib64");
                 env = new java.util.HashMap<String, String>();
                 env.put("PYTHONHOME", lib.getAbsolutePath());
                 env.put("LD_LIBRARY_PATH",
-                        new File(lib, "lib/python3.14/lib-dynload").getAbsolutePath()
+                        new File(lib, "lib/python3.15/lib-dynload").getAbsolutePath()
                         + ":" + lib.getAbsolutePath());
             } else {
                 postLog("python native (libfpy.so)");
@@ -538,7 +538,7 @@ public class MainActivity extends Activity {
             if (interp == null) {
                 File fpy = PyDl.stageFaapy(this, dbgL);
                 if (fpy == null) throw new Exception("faapy tidak ada");
-                interp = new File(fpy, "bin/python3.14");
+                interp = new File(fpy, "bin/python3.15");
                 lib = new File(fpy, "lib64");
             } else {
                 postLog("python native (libfpy.so)");
@@ -552,7 +552,7 @@ public class MainActivity extends Activity {
             if (lib != null && lib.exists()) {
                 env.put("PYTHONHOME", lib.getAbsolutePath());
                 env.put("LD_LIBRARY_PATH",
-                        new File(lib, "lib/python3.14/lib-dynload").getAbsolutePath()
+                        new File(lib, "lib/python3.15/lib-dynload").getAbsolutePath()
                         + ":" + lib.getAbsolutePath());
             }
             try {
@@ -1084,8 +1084,8 @@ public class MainActivity extends Activity {
         ytArgs.add("--no-playlist");
         ytArgs.add("--ignore-errors");
         ytArgs.add("--no-warnings");
-        ytArgs.add("--extractor-args");
-        ytArgs.add("youtube:player_client=android");
+        // Jangan paksa player_client=android (sekarang SABR-only); biarkan
+        // yt-dlp memilih client yang formatnya tersedia otomatis.
         ytArgs.add("-o");
         ytArgs.add(tmpl);
         if (ffmpegFile != null && ffmpegFile.exists()) {
@@ -1093,6 +1093,8 @@ public class MainActivity extends Activity {
             ytArgs.add(ffmpegFile.getAbsolutePath());
         }
         if (mp3) {
+            ytArgs.add("-f");
+            ytArgs.add("ba/b");
             ytArgs.add("-x");
             ytArgs.add("--audio-format");
             ytArgs.add("mp3");
@@ -1100,7 +1102,11 @@ public class MainActivity extends Activity {
             ytArgs.add("192K");
         } else {
             ytArgs.add("-f");
-            ytArgs.add("best");
+            ytArgs.add("bv*+ba/b");
+            ytArgs.add("-S");
+            ytArgs.add("vcodec:h264,res,acodec:m4a");
+            ytArgs.add("--merge-output-format");
+            ytArgs.add("mp4");
         }
         ytArgs.add(url);
 

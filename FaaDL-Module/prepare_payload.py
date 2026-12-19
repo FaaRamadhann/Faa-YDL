@@ -1,44 +1,97 @@
-"""Susun payload/ Faa-DL-Module dari bins/ milik rebuild-ytdl.
-- payload/arm64/bin  : faadl-ffmpeg, faadl-python3.14, faadl-python, faadl-ytdlp, faadl-qjs
-- payload/arm64 -> system/lib64/faadl = isi bins/arm64/faapy/lib64
-- payload/arm/bin    : versi 32-bit (python 3.12 AAR)
-- payload/arm   -> system/lib/faadl/usr = isi stdlib.zip (symlink di-resolve)
-Jalankan dari root modul:  python prepare_payload.py
+"""Susun payload system-wide Faa YTDownloader (FYDL) dari bins/ milik FaaDL-Standalone.
+
+Dua varian modul (id sama: faadl, jadi saling menggantikan):
+  full      -> system/          : ffmpeg + Python 3.15 bundel + yt-dlp + QuickJS + CLI fdl
+  terpisah  -> system-terpisah/ : ffmpeg + yt-dlp + QuickJS + CLI fdl (tanpa Python;
+                                   faadl-python mencari Python eksternal dari modul
+                                   Faa-Python / Magisk-Python / Termux)
+
+Jalankan dari root modul:
+    python prepare_payload.py            # rakitan full + terpisah
+    python prepare_payload.py full
+    python prepare_payload.py terpisah
 """
 import os
 import shutil
-import stat
+import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BINS = os.path.normpath(os.path.join(ROOT, "..", "FaaDL-Standalone", "bins"))
-PAY = os.path.join(ROOT, "payload")
+FDL_SH = os.path.join(ROOT, "fdl.sh")
 
 WRAPPER_64 = """#!/system/bin/sh
-# faadl-python - wrapper Python 3.14 (FYDL, arm64)
+# faadl-python - wrapper Python 3.15 bundel (FYDL, arm64)
 export PYTHONHOME=/system/lib64/faadl
-export LD_LIBRARY_PATH=/system/lib64/faadl/lib/python3.14/lib-dynload:/system/lib64/faadl:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=/system/lib64/faadl/lib/python3.15/lib-dynload:/system/lib64/faadl${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 export SSL_CERT_DIR=/system/etc/security/cacerts
 export SSL_CERT_FILE=/system/lib64/faadl/etc/tls/cert.pem
 export PIP_ROOT_USER_ACTION=ignore
-exec /system/bin/faadl-python3.14 "$@"
+exec /system/bin/faadl-python3.15 "$@"
 """
 
-WRAPPER_32 = """#!/system/bin/sh
-# faadl-python - wrapper Python 3.12 (FYDL, arm)
-export PYTHONHOME=/system/lib/faadl/usr
-export LD_LIBRARY_PATH=/system/lib/faadl/usr/lib:$LD_LIBRARY_PATH
+WRAPPER_EXT = """#!/system/bin/sh
+# faadl-python - wrapper Python eksternal (FYDL edisi Terpisah, arm64)
+# Mencari Python dari modul Faa-Python (3.15) / Magisk-Python (3.14) / Termux.
+find_py() {
+  for p in /system/bin/python3 /system/bin/python3.15 /system/bin/python3.14 /system/bin/python; do
+    [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  for p in "$PREFIX/bin/python3" /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/usr/bin/python; do
+    [ -n "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+PY="$(find_py)" || {
+  echo "faadl-python: Python eksternal tidak ditemukan." >&2
+  echo "Edisi Terpisah butuh modul Faa-Python (3.15) / Magisk-Python (3.14)," >&2
+  echo "atau Termux + python. Pasang salah satunya lalu coba lagi." >&2
+  exit 127
+}
+
+case "$PY" in
+  /system/bin/python3.15)
+    export PYTHONHOME=/system/lib64
+    export LD_LIBRARY_PATH=/system/lib64/lib/python3.15/lib-dynload:/system/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    ;;
+  /system/bin/python3.14)
+    export PYTHONHOME=/system/lib64
+    export LD_LIBRARY_PATH=/system/lib64/lib/python3.14/lib-dynload:/system/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    ;;
+  */com.termux/*)
+    _tp="${PY%/bin/python*}"
+    export PREFIX="$_tp"
+    export LD_LIBRARY_PATH="$_tp/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    ;;
+esac
+
 export SSL_CERT_DIR=/system/etc/security/cacerts
 export PIP_ROOT_USER_ACTION=ignore
-exec /system/bin/faadl-python312 "$@"
+exec "$PY" "$@"
+"""
+
+WRAPPER_FFMPEG = """#!/system/bin/sh
+# faadl-ffmpeg - wrapper agar libc++ pendamping ketemu linker
+export LD_LIBRARY_PATH=/system/lib64/faadl${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+exec /system/bin/faadl-ffmpeg.bin "$@"
 """
 
 
 def put(src, dst, exec_ok=False):
+    if not os.path.isfile(src):
+        raise SystemExit("file sumber tidak ada: " + src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copyfile(src, dst)
     if exec_ok:
         os.chmod(dst, 0o755)
+
+
+def put_text(text, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.chmod(dst, 0o755)
 
 
 def copytree(src, dst):
@@ -47,223 +100,89 @@ def copytree(src, dst):
     shutil.copytree(src, dst)
 
 
-def unzip_resolved(zpath, dest):
-    """Ekstrak zip ke dest, symlink di-resolve jadi copy target."""
-    z = zipfile.ZipFile(zpath)
-    links = []
-    for info in z.infolist():
-        name = info.filename
-        if name.endswith("/"):
-            continue
-        islink = ((info.external_attr >> 16) & 0o170000) == 0o120000
-        data = z.read(name)
-        if islink:
-            links.append((name, data.decode("utf-8", "replace").strip()))
-            continue
-        out = os.path.join(dest, *name.split("/"))
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "wb") as f:
-            f.write(data)
-    for name, target in links:
-        t = os.path.normpath(os.path.join(os.path.dirname(name), target))
-        src = os.path.join(dest, *t.split("/"))
-        dst = os.path.join(dest, *name.split("/"))
-        if os.path.isfile(src):
-            shutil.copyfile(src, dst)
-        else:
-            print(f"  ! link tanpa target: {name} -> {target}")
-    z.close()
-
-
-def build_arm64():
-    d = os.path.join(PAY, "arm64")
+def write_common(out):
+    """Binary yang sama untuk kedua varian: ffmpeg, yt-dlp, QuickJS, CLI fdl."""
     b = os.path.join(BINS, "arm64")
-    put(os.path.join(b, "ffmpeg"), os.path.join(d, "bin", "faadl-ffmpeg"), True)
-    put(os.path.join(b, "faapy", "bin", "python3.14"),
-        os.path.join(d, "bin", "faadl-python3.14"), True)
-    put(os.path.join(b, "fflib", "libc++_shared.so"),
-        os.path.join(d, "lib64", "faadl", "libc++_shared.so"))
-    put(os.path.join(BINS, "common", "yt-dlp"), os.path.join(d, "bin", "faadl-ytdlp"), True)
-    put(os.path.join(b, "py", "libqjs.so"), os.path.join(d, "bin", "faadl-qjs"), True)
-    with open(os.path.join(d, "bin", "faadl-python"), "w", newline="\n") as f:
-        f.write(WRAPPER_64)
-    os.chmod(os.path.join(d, "bin", "faadl-python"), 0o755)
-    copytree(os.path.join(b, "faapy", "lib64"), os.path.join(d, "lib64", "faadl"))
-    # pastikan executable bit loader (dari git/zip bisa hilang)
-    os.chmod(os.path.join(d, "bin", "faadl-python3.14"), 0o755)
+    sysbin = os.path.join(out, "bin")
+    syslib = os.path.join(out, "lib64", "faadl")
 
-
-def build_arm():
-    d = os.path.join(PAY, "arm")
-    b = os.path.join(BINS, "arm32")
-    put(os.path.join(b, "ffmpeg"), os.path.join(d, "bin", "faadl-ffmpeg"), True)
-    put(os.path.join(b, "py", "libpython.so"),
-        os.path.join(d, "bin", "faadl-python312"), True)
-    put(os.path.join(b, "fflib", "libc++_shared.so"),
-        os.path.join(d, "lib", "faadl", "usr", "lib", "libc++_shared.so"))
-    put(os.path.join(BINS, "common", "yt-dlp"), os.path.join(d, "bin", "faadl-ytdlp"), True)
-    put(os.path.join(b, "py", "libqjs.so"), os.path.join(d, "bin", "faadl-qjs"), True)
-    with open(os.path.join(d, "bin", "faadl-python"), "w", newline="\n") as f:
-        f.write(WRAPPER_32)
-    os.chmod(os.path.join(d, "bin", "faadl-python"), 0o755)
-    dest = os.path.join(d, "lib", "faadl")
-    if os.path.isdir(dest):
-        shutil.rmtree(dest)
-    os.makedirs(dest, exist_ok=True)
-    unzip_resolved(os.path.join(b, "py", "stdlib.zip"), dest)
-
-
-FDL_SH = """#!/system/bin/sh
-# fdl - CLI Faa YTDownloader (FYDL) untuk shell / adb shell / Termux.
-#
-#   fdl --test [URL]       diagnostik python/ffmpeg/yt-dlp/innertube
-#   fdl mp3 <URL>          download audio -> /sdcard/Download/FaaDL/*.mp3
-#   fdl mp4 <URL>          download video -> /sdcard/Download/FaaDL/*.mp4
-#   fdl help               bantuan ini
-
-OUTDIR=/sdcard/Download/FaaDL
-YTM=/system/bin/faadl-ytdlp
-PY=faadl-python
-
-usage() {
-  echo "Pakai: fdl --test [URL] | fdl mp3 <URL> | fdl mp4 <URL>"
-  echo "Contoh: fdl mp3 https://www.youtube.com/watch?v=Oreek8z0yxk"
-}
-
-do_test() {
-  URL=${1:-https://www.youtube.com/watch?v=Oreek8z0yxk}
-  echo "== FYDL self-test =="
-  echo "-- arch: $(getprop ro.product.cpu.abi 2>/dev/null)  sdk: $(getprop ro.build.version.sdk 2>/dev/null)"
-  echo "-- file:"
-  ls -l /system/bin/faadl-ffmpeg /system/bin/faadl-python /system/bin/faadl-ytdlp /system/bin/faadl-qjs 2>&1
-  echo "-- python:"
-  $PY --version 2>&1
-  $PY -c "import ssl,json,urllib.request;print('ssl+json+urllib ok')" 2>&1
-  echo "-- ffmpeg:"
-  faadl-ffmpeg -version 2>&1 | head -n 2
-  echo "-- yt-dlp:"
-  $PY $YTM --version --no-cache-dir 2>&1
-  echo "-- innertube ($URL):"
-  $PY - "$URL" 2>&1 <<'PYEOF'
-import json, re, sys, urllib.request
-url = sys.argv[1] if len(sys.argv) > 1 else ''
-m = (re.search(r'[?&]v=([A-Za-z0-9_-]{11})', url) or re.search(r'youtu\\.be/([A-Za-z0-9_-]{11})', url)
-     or re.search(r'/shorts/([A-Za-z0-9_-]{11})', url))
-if not m:
-    print('ID video tidak ketemu di URL');
-    sys.exit(2)
-body = {'context': {'client': {
-    'clientName': 'ANDROID', 'clientVersion': '21.26.364',
-    'androidSdkVersion': 30, 'hl': 'en', 'gl': 'US',
-    'osName': 'Android', 'osVersion': '11'}},
-    'videoId': m.group(1), 'racyCheckOk': True, 'contentCheckOk': True}
-req = urllib.request.Request(
-    'https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false',
-    data=json.dumps(body).encode(),
-    headers={'Content-Type': 'application/json',
-             'User-Agent': 'com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip'})
-try:
-    p = json.load(urllib.request.urlopen(req, timeout=30))
-except Exception as e:
-    print('HTTP gagal: %s: %s' % (type(e).__name__, str(e)[:200]))
-    sys.exit(3)
-ps = p.get('playabilityStatus', {})
-print('status:', ps.get('status'), '| reason:', ps.get('reason', '-'))
-print('judul:', p.get('videoDetails', {}).get('title'))
-sd = p.get('streamingData', {}) or {}
-fmts, adap = sd.get('formats', []), sd.get('adaptiveFormats', [])
-print('formats:', len(fmts), 'adaptive:', len(adap),
-      'direct:', sum(1 for f in fmts + adap if f.get('url')))
-for f in fmts[:4]:
-    print('  prog:', str(f.get('mimeType', ''))[:32], f.get('qualityLabel'),
-          'url' if f.get('url') else 'CIPHER')
-PYEOF
-  echo "== selesai =="
-}
-
-do_dl() {
-  FMT="$1"
-  URL="$2"
-  [ -z "$URL" ] && { usage; return 1; }
-  mkdir -p "$OUTDIR" 2>/dev/null
-  ARGS="--no-cache-dir --no-playlist --ignore-errors --extractor-args youtube:player_client=android --ffmpeg-location /system/bin/faadl-ffmpeg --js-runtimes quickjs:/system/bin/faadl-qjs"
-  if [ "$FMT" = "mp3" ]; then
-    # shellcheck disable=SC2086
-    $PY $YTM $ARGS -x --audio-format mp3 --audio-quality 192K \
-      -o "$OUTDIR/%(title)s.%(ext)s" "$URL" 2>&1
-  elif [ "$FMT" = "mp4" ]; then
-    # shellcheck disable=SC2086
-    $PY $YTM $ARGS -f best \
-      -o "$OUTDIR/%(title)s.%(ext)s" "$URL" 2>&1
-  else
-    echo "format harus mp3/mp4"; return 1
-  fi
-}
-
-case "$1" in
-  --test|test) shift; do_test "$@" ;;
-  mp3|mp4) do_dl "$1" "$2" ;;
-  help|-h|--help|"") usage ;;
-  *) echo "perintah '$1' tidak dikenal"; usage; exit 1 ;;
-esac
-"""
-
-WRAPPER_FFMPEG = """#!/system/bin/sh
-# faadl-ffmpeg - wrapper agar libc++ pendamping ketemu linker
-export LD_LIBRARY_PATH=/system/lib64/faadl:$LD_LIBRARY_PATH
-exec /system/bin/faadl-ffmpeg.bin "$@"
-"""
-
-def build_system_arm64():
-    """Susun langsung system/ final (arm64 only): bin + lib64/faadl."""
-    b = os.path.join(BINS, "arm64")
-    sysbin = os.path.join(ROOT, "system", "bin")
-    syslib = os.path.join(ROOT, "system", "lib64", "faadl")
-    os.makedirs(sysbin, exist_ok=True)
+    # ffmpeg + libc++ pendamping (dipakai juga oleh varian Terpisah).
     put(os.path.join(b, "ffmpeg"), os.path.join(sysbin, "faadl-ffmpeg.bin"), True)
-    with open(os.path.join(sysbin, "faadl-ffmpeg"), "w", newline="\n") as f:
-        f.write(WRAPPER_FFMPEG)
-    os.chmod(os.path.join(sysbin, "faadl-ffmpeg"), 0o755)
-    put(os.path.join(b, "faapy", "bin", "python3.14"),
-        os.path.join(sysbin, "faadl-python3.14"), True)
-    put(os.path.join(BINS, "common", "yt-dlp"), os.path.join(sysbin, "faadl-ytdlp"), True)
-    put(os.path.join(b, "py", "libqjs.so"), os.path.join(sysbin, "faadl-qjs"), True)
-    with open(os.path.join(sysbin, "faadl-python"), "w", newline="\n") as f:
-        f.write(WRAPPER_64)
-    os.chmod(os.path.join(sysbin, "faadl-python"), 0o755)
-    with open(os.path.join(sysbin, "fdl"), "w", newline="\n") as f:
-        f.write(FDL_SH)
-    os.chmod(os.path.join(sysbin, "fdl"), 0o755)
-    copytree(os.path.join(b, "faapy", "lib64"), syslib)
+    put_text(WRAPPER_FFMPEG, os.path.join(sysbin, "faadl-ffmpeg"))
     put(os.path.join(b, "fflib", "libc++_shared.so"),
         os.path.join(syslib, "libc++_shared.so"))
-    # bundel CA sendiri (system CA store tak bisa dipakai openssl di semua ROM)
-    _certzip = os.path.join(b, "py", "stdlib.zip")
+
+    put(os.path.join(BINS, "common", "yt-dlp"),
+        os.path.join(sysbin, "faadl-ytdlp"), True)
+    put(os.path.join(b, "py", "libqjs.so"),
+        os.path.join(sysbin, "faadl-qjs"), True)
+    shutil.copyfile(FDL_SH, os.path.join(sysbin, "fdl"))
+    os.chmod(os.path.join(sysbin, "fdl"), 0o755)
+    return sysbin, syslib
+
+
+def build_full():
+    out = os.path.join(ROOT, "system")
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    b = os.path.join(BINS, "arm64")
+    sysbin, syslib = write_common(out)
+
+    put(os.path.join(b, "faapy", "bin", "python3.15"),
+        os.path.join(sysbin, "faadl-python3.15"), True)
+    put_text(WRAPPER_64, os.path.join(sysbin, "faadl-python"))
+    copytree(os.path.join(b, "faapy", "lib64"), syslib)
+    # copytree mengganti isi lib64/faadl; kembalikan libc++ pendamping ffmpeg.
+    put(os.path.join(b, "fflib", "libc++_shared.so"),
+        os.path.join(syslib, "libc++_shared.so"))
+
+    # Bundel CA sendiri (system CA store tak bisa dipakai openssl di semua ROM).
+    certzip = os.path.join(b, "py", "stdlib.zip")
     try:
-        _z = zipfile.ZipFile(_certzip)
-        _cert = _z.read("usr/etc/tls/cert.pem")
-        _z.close()
-        _cdst = os.path.join(syslib, "etc", "tls", "cert.pem")
-        os.makedirs(os.path.dirname(_cdst), exist_ok=True)
-        with open(_cdst, "wb") as _f:
-            _f.write(_cert)
-        print(f"  cert.pem {len(_cert) // 1024} KB", flush=True)
+        z = zipfile.ZipFile(certzip)
+        cert = z.read("usr/etc/tls/cert.pem")
+        z.close()
+        cdst = os.path.join(syslib, "etc", "tls", "cert.pem")
+        os.makedirs(os.path.dirname(cdst), exist_ok=True)
+        with open(cdst, "wb") as f:
+            f.write(cert)
+        print("  cert.pem %d KB" % (len(cert) // 1024), flush=True)
     except Exception as e:
-        print(f"  ! cert.pem gagal: {e}", flush=True)
-    os.chmod(os.path.join(sysbin, "faadl-python3.14"), 0o755)
+        print("  ! cert.pem gagal: %s" % e, flush=True)
+    return out
 
 
-def main():
-    build_system_arm64()
+def build_terpisah():
+    out = os.path.join(ROOT, "system-terpisah")
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    sysbin, syslib = write_common(out)
+    put_text(WRAPPER_EXT, os.path.join(sysbin, "faadl-python"))
+    # Tanpa Python bundel: hanya libc++_shared.so yang ikut di lib64/faadl.
+    keep = os.path.join(syslib, "libc++_shared.so")
+    if not os.path.isfile(keep):
+        raise SystemExit("libc++_shared.so tidak ada di " + syslib)
+    return out
+
+
+def summarize(out):
     total = 0
     nfiles = 0
-    for dp, _, fns in os.walk(os.path.join(ROOT, "system")):
+    for dp, _, fns in os.walk(out):
         for f in fns:
             total += os.path.getsize(os.path.join(dp, f))
             nfiles += 1
-    print(f"system/: {nfiles} file, {total // 1024} KB", flush=True)
-    cxx = os.path.join(ROOT, "system", "lib64", "faadl", "libc++_shared.so")
-    print("libc++:", os.path.getsize(cxx) if os.path.exists(cxx) else "HILANG", flush=True)
+    print("%s: %d file, %d KB" % (os.path.basename(out), nfiles, total // 1024), flush=True)
+
+
+def main():
+    arg = (sys.argv[1] if len(sys.argv) > 1 else "all").lower()
+    if arg in ("all", "full"):
+        summarize(build_full())
+    if arg in ("all", "terpisah"):
+        summarize(build_terpisah())
+    if arg not in ("all", "full", "terpisah"):
+        raise SystemExit("Pakai: python prepare_payload.py [all|full|terpisah]")
     print("SELESAI payload.", flush=True)
 
 

@@ -9,8 +9,8 @@ import os, sys, urllib.request, zipfile, shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BINS = os.path.join(ROOT, "bins")
 URLS = {
-    "ffmpeg-arm64": "https://github.com/Tyrrrz/FFmpegBin/releases/download/8.1.2/ffmpeg-android-arm64.zip",
-    "ffmpeg-arm32": "https://github.com/Tyrrrz/FFmpegBin/releases/download/8.1.2/ffmpeg-android-arm.zip",
+    "ffmpeg-arm64": "https://github.com/Tyrrrz/FFmpegBin/releases/download/9.1/ffmpeg-android-arm64.zip",
+    "ffmpeg-arm32": "https://github.com/Tyrrrz/FFmpegBin/releases/download/9.1/ffmpeg-android-arm.zip",
     "yt-dlp": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp",
 }
 
@@ -50,7 +50,7 @@ def main():
 
     # 1) ffmpeg arm64
     try:
-        z64 = os.path.join(tmp, "ffmpeg-arm64.zip")
+        z64 = os.path.join(tmp, "ffmpeg-9.1-arm64.zip")
         if not os.path.exists(os.path.join(BINS, "arm64", "ffmpeg")) or os.path.getsize(os.path.join(BINS, "arm64", "ffmpeg")) < 1000000:
             dl(URLS["ffmpeg-arm64"], z64)
             extract_ffmpeg(z64, os.path.join(BINS, "arm64", "ffmpeg"))
@@ -61,7 +61,7 @@ def main():
 
     # 2) ffmpeg arm32
     try:
-        z32 = os.path.join(tmp, "ffmpeg-arm32.zip")
+        z32 = os.path.join(tmp, "ffmpeg-9.1-arm32.zip")
         if not os.path.exists(os.path.join(BINS, "arm32", "ffmpeg")) or os.path.getsize(os.path.join(BINS, "arm32", "ffmpeg")) < 1000000:
             dl(URLS["ffmpeg-arm32"], z32)
             extract_ffmpeg(z32, os.path.join(BINS, "arm32", "ffmpeg"))

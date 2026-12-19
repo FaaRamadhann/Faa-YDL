@@ -1,20 +1,22 @@
-"""Ambil Python 3.14 arm64 dari modul Magisk-Python milik sendiri.
-Sumber: faapython-3.14.7-arm64-Magisk.zip (GitHub FaaRamadhann/Magisk-Python).
+"""Ambil Python 3.15 arm64 dari modul Faa-Python milik sendiri.
+Sumber: faapython-3.15.3-arm64-Magisk.zip (GitHub FaaRamadhann/Faa-Python).
 Hasil di bins/arm64/faapy/{bin,lib64} (siap di-bundle ke assets/faapy/).
 """
 import os
+import shutil
 import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BINS = os.path.join(ROOT, "bins")
 TMP = os.path.join(BINS, "_tmp")
-ZIP_URL = ("https://github.com/FaaRamadhann/Magisk-Python"
-           "/raw/main/faapython-3.14.7-arm64-Magisk.zip")
-ZIP_PATH = os.path.join(TMP, "faapython-magisk.zip")
+ZIP_URL = ("https://github.com/FaaRamadhann/Faa-Python"
+           "/releases/download/v3.15.3/faapython-3.15.3-arm64-Magisk.zip")
+ZIP_PATH = os.path.join(TMP, "faapython-3.15.3-arm64-Magisk.zip")
 DEST = os.path.join(BINS, "arm64", "faapy")
 
-SKIP_SUBSTR = ("ensurepip/_bundled", "__pycache__")
+# Header include/ dan wheel pip tidak dibutuhkan untuk runtime yt-dlp.
+SKIP_SUBSTR = ("ensurepip/_bundled", "__pycache__", "system/lib64/include/")
 
 
 def main():
@@ -29,6 +31,9 @@ def main():
                     break
                 f.write(b)
     print(f"zip: {os.path.getsize(ZIP_PATH) // 1024} KB", flush=True)
+    # Bersihkan hasil versi lama supaya tidak tercampur stdlib 3.14/3.15.
+    if os.path.isdir(DEST):
+        shutil.rmtree(DEST)
     z = zipfile.ZipFile(ZIP_PATH)
     n = 0
     total = 0
@@ -41,14 +46,14 @@ def main():
             continue
         rel = name[len("system/"):]  # bin/... atau lib64/...
         out = os.path.join(DEST, *rel.split("/"))
-        if os.path.exists(out) and os.path.getsize(out) > 0:
-            continue
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with z.open(name) as s, open(out, "wb") as f:
             f.write(s.read())
+        if name.startswith("system/bin/"):
+            os.chmod(out, 0o755)
         n += 1
         total += os.path.getsize(out)
-    print(f"SELESAI faapy: {n} file baru, total {total // 1024} KB di {DEST}", flush=True)
+    print(f"SELESAI faapy: {n} file, total {total // 1024} KB di {DEST}", flush=True)
 
 
 if __name__ == "__main__":

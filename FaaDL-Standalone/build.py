@@ -73,11 +73,11 @@ VARIANT_TREES = {
 #   ("zipcopy", ziprel, inner, dst) | ("glob", dirrel, pattern)
 _ARM64_NL = [
     ("bins", "arm64/ffmpeg", "libffmpeg.so"),
-    ("bins", "arm64/faapy/bin/python3.14", "libfpy.so"),
+    ("bins", "arm64/faapy/bin/python3.15", "libfpy.so"),
     ("bins", "arm64/fflib/libc++_shared.so", "libc++_shared.so"),
     ("bins", "arm64/py/libqjs.so", "libqjs.so"),
     ("glob", "arm64/faapy/lib64", "*.so"),
-    ("glob", "arm64/faapy/lib64/lib/python3.14/lib-dynload", "*.so"),
+    ("glob", "arm64/faapy/lib64/lib/python3.15/lib-dynload", "*.so"),
 ]
 _ARM32_NL = [
     ("bins", "arm32/ffmpeg", "libffmpeg.so"),

@@ -28,6 +28,7 @@ history.json
 
 # Payload & staging modul (diregenerasi via prepare_payload.py)
 FaaDL-Module/system/
+FaaDL-Module/system-terpisah/
 FaaDL-Module/payload/
 FaaDL-Module/manager.apk
 

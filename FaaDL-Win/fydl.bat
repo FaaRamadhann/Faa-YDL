@@ -8,6 +8,12 @@ rem   fydl help           -> bantuan ini
 setlocal
 set "APPDIR=%~dp0"
 set "OUTDIR=%USERPROFILE%\Downloads\FaaDL"
+set "JSARG="
+where deno >nul 2>nul
+if errorlevel 1 (
+  where node >nul 2>nul
+  if not errorlevel 1 set "JSARG=--js-runtimes node"
+)
 if "%~1"=="" goto :server
 if /i "%~1"=="help" goto :usage
 if /i "%~1"=="-h" goto :usage
@@ -47,7 +53,7 @@ if "%~2"=="" (
   exit /b 1
 )
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
-yt-dlp --no-playlist --ignore-errors --extractor-args "youtube:player_client=android" -x --audio-format mp3 --audio-quality 192K -o "%OUTDIR%\%%(title)s.%%(ext)s" "%~2"
+yt-dlp --no-playlist --newline --download-archive "%OUTDIR%\.downloaded_archive.txt" %JSARG% -f "ba/b" -x --audio-format mp3 --audio-quality 192K -o "%OUTDIR%\%%(title)s.%%(ext)s" "%~2"
 exit /b %errorlevel%
 
 :mp4
@@ -58,7 +64,7 @@ if "%~2"=="" (
   exit /b 1
 )
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
-yt-dlp --no-playlist --ignore-errors --extractor-args "youtube:player_client=android" -f best -o "%OUTDIR%\%%(title)s.%%(ext)s" "%~2"
+yt-dlp --no-playlist --newline --download-archive "%OUTDIR%\.downloaded_archive.txt" %JSARG% -f "bv*+ba/b" -S "vcodec:h264,res,acodec:m4a" --merge-output-format mp4 -o "%OUTDIR%\%%(title)s.%%(ext)s" "%~2"
 exit /b %errorlevel%
 
 :test

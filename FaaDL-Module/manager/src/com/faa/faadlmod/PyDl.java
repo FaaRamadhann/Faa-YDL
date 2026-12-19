@@ -20,7 +20,7 @@ import java.util.zip.ZipFile;
 /**
  * Python built-in untuk menjalankan yt-dlp di HP (tanpa root).
  * Urutan: 1) python sistem dari modul Magisk-Python (/system/bin/python3*),
- *          2) faapy bundel (Python 3.14 arm64, assets/faapy),
+ *          2) faapy bundel (Python 3.15 arm64, assets/faapy),
  *          3) python AAR 3.12 (arm32, assets/bin/py-*).
  */
 public class PyDl {
@@ -28,6 +28,7 @@ public class PyDl {
     private static final String[] SYS_CANDIDATES = new String[]{
             "/system/bin/faadl-python",
             "/system/bin/python3",
+            "/system/bin/python3.15",
             "/system/bin/python3.14",
             "/system/bin/python",
     };
@@ -164,7 +165,7 @@ public class PyDl {
             if (!ada) return null;
             File fpy = new File(ctx.getFilesDir(), "fpy");
             File marker = new File(fpy, ".staged-faapy");
-            File interp = new File(fpy, "bin/python3.14");
+            File interp = new File(fpy, "bin/python3.15");
             if (marker.exists() && interp.exists() && interp.canExecute()) {
                 return fpy;
             }
@@ -434,14 +435,14 @@ public class PyDl {
             if (fpy == null) throw new Exception("python bundel (faapy) tidak ada di APK ini");
             File interp = nlFile(ctx, "libfpy.so");
             if (interp == null) {
-                interp = new File(fpy, "bin/python3.14");
+                interp = new File(fpy, "bin/python3.15");
                 if (!interp.canExecute())
                     throw new Exception("faapy tidak bisa dieksekusi: " + interp.getAbsolutePath());
             } else {
                 L.onLog("faapy native (libfpy.so)");
             }
             File lib = new File(fpy, "lib64");
-            File dyn = new File(lib, "lib/python3.14/lib-dynload");
+            File dyn = new File(lib, "lib/python3.15/lib-dynload");
             cmd.add(interp.getAbsolutePath());
             extraEnv.put("PYTHONHOME", lib.getAbsolutePath());
             extraEnv.put("LD_LIBRARY_PATH", dyn.getAbsolutePath() + ":" + lib.getAbsolutePath());
@@ -455,7 +456,7 @@ public class PyDl {
                 ytArgs.add("--js-runtimes");
                 ytArgs.add("quickjs:" + qjs.getAbsolutePath());
             }
-            L.onLog("pakai faapy (Python 3.14 bundel)");
+            L.onLog("pakai faapy (Python 3.15 bundel)");
         } else {
             File apy = stageAarPy(ctx, false, L);
             if (apy == null) throw new Exception("python bundel (3.12) tidak ada di APK ini");

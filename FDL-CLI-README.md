@@ -10,8 +10,13 @@ The CLI uses `yt-dlp` to download media and `ffmpeg` for audio extraction/conver
 
 ## Features
 
-* Download audio as MP3 (`192K`).
-* Download video using yt-dlp's `best` format selection.
+* Download audio as MP3 (`192K`, or `128K`/`192K`/`320K`).
+* Download video as MP4 with automatic format selection (`bv*+ba/b`, H.264/AAC preferred, merged to MP4), or limit quality (`1080p`, `720p`, `480p`, ...).
+* Never forces a YouTube player client, so yt-dlp automatically picks whichever client currently exposes downloadable formats (avoids the SABR-only `android` failure).
+* Auto-detects and enables a JavaScript runtime (`deno` > `node` > `quickjs` > `bun`) needed for YouTube nsig/PO-token, and enables yt-dlp's EJS challenge solver when supported.
+* List all available formats for a URL with `fdl -F URL`, or override with `--format FORMAT`.
+* `fdl URL` downloads the best MP4 automatically (no `mp4` keyword needed).
+* Retries with alternate YouTube clients automatically when a format is unavailable.
 * Run diagnostics with `--test`.
 * Detect `yt-dlp` and `ffmpeg` from the system `PATH`.
 * Fall back to `python -m yt_dlp` when the `yt-dlp` executable is unavailable but the Python module is installed.
@@ -36,15 +41,18 @@ You can automatically install `fdl` using a single `curl` command.
 **Termux:**
 
 ```bash
-pkg update && pkg install python ffmpeg curl -y
+pkg update && pkg install python ffmpeg curl nodejs -y
 python -m pip install -U yt-dlp
 termux-setup-storage
 ```
 
+> `nodejs` (atau `deno`) disarankan: yt-dlp memakai JavaScript runtime untuk
+> membuka format YouTube. Tanpa JS runtime, YouTube bisa hanya memberi gambar/HLS.
+
 **Linux (Debian/Ubuntu):**
 
 ```bash
-sudo apt update && sudo apt install python3 ffmpeg curl -y
+sudo apt update && sudo apt install python3 ffmpeg curl nodejs -y
 python3 -m pip install -U yt-dlp
 ```
 
@@ -151,13 +159,17 @@ fdl --test
 fdl --test "URL"
 fdl mp3 "URL"
 fdl mp4 "URL"
+fdl "URL"
+fdl -F "URL"
 ```
 
 Examples:
 
 ```bash
 fdl mp3 "https://www.youtube.com/watch?v=VIDEO_ID"
-fdl mp4 "https://youtu.be/VIDEO_ID"
+fdl mp4 "https://youtu.be/VIDEO_ID" --quality 1080p
+fdl mp4 "https://youtu.be/VIDEO_ID" --format "bv*[height<=1440]+ba"
+fdl -F "https://www.youtube.com/watch?v=k_mTak4c_pA"
 ```
 
 ### Commands
@@ -168,8 +180,12 @@ fdl mp4 "https://youtu.be/VIDEO_ID"
 | `fdl help` | Display help |
 | `fdl --test` | Run diagnostics using built-in test URL |
 | `fdl --test URL` | Run diagnostics using supplied URL |
-| `fdl mp3 URL` | Extract audio and save as MP3 at 192K |
-| `fdl mp4 URL` | Download video using yt-dlp's `best` format selection |
+| `fdl mp3 URL [--quality 192K]` | Extract audio and save as MP3 (`128K`/`192K`/`320K`) |
+| `fdl mp4 URL [--quality best]` | Download video, auto format `bv*+ba/b` (or limit height such as `1080p`/`720p`) |
+| `fdl URL` | Auto download best MP4 |
+| `fdl playlist URL [mp3\|mp4]` | Download entire playlist/channel |
+| `fdl -F URL` | List all available formats from yt-dlp |
+| `fdl mp4 URL --format FORMAT` | Use a raw yt-dlp format selector |
 
 ---
 
