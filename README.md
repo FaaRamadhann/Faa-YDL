@@ -39,13 +39,17 @@ Semua file jadi ada di **1 release**:
 
 ## CLI ONLY
 
-Universal command-line interface for **Faa YTDownloader**. The same Python CLI implementation is designed to run on:
+Antarmuka baris perintah (CLI) universal untuk **Faa YTDownloader**. Implementasi CLI berbasis Python yang sama dirancang untuk dijalankan pada:
 
 * Windows
 * Linux
 * Android through Termux
 
-The CLI uses `yt-dlp` to download media and `ffmpeg` for audio extraction/conversion. [`FaaDL-CLI`](FDL-CLI-README.md).
+CLI ini menggunakan `yt-dlp` untuk mengunduh media serta `ffmpeg` untuk ekstraksi/konversi audio.
+
+ID: [`FaaDL-CLI-ID`](CLI_ID.md).
+
+EN: [`FaaDL-CLI-EN`](CLI_EN.md).
 
 ## Clone
 
