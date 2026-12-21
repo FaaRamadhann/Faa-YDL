@@ -70,20 +70,6 @@ or
 curl -fsSL https://raw.githubusercontent.com/FaaRamadhann/Faa-YDL/refs/heads/main/FDL-CLI/install.sh | bash
 ```
 
-## FDL2 With Web Interface
-
-Usage:
-```bash
-fdl help
-or
-fdl -w {port}
-```
-
-Installation:
-```bash
-curl -fsSL https://raw.githubusercontent.com/FaaRamadhann/Faa-YDL/refs/heads/main/FDL-CLI/install-fdl2.sh | bash
-```
-
 ---
 
 ## Manual Installation
@@ -112,18 +98,34 @@ chmod +x "$HOME/.local/bin/fdl"
 Append the following block to your shell configuration file (`~/.bashrc` or `~/.zshrc`):
 
 ```bash
-if [ -d "$HOME/.local/bin" ]; then
-    export PATH="$HOME/.local/bin:$PATH"
-fi
+add_to_path() {
+    if [ -d "$1" ]; then
+        case ":$PATH:" in
+            *:"$1":*) ;;
+            *) export PATH="$1:$PATH" ;;
+        esac
+    fi
+}
+
+# Add custom PATH bin
+add_to_path "$HOME/.local/bin"
 ```
 
 Command add
 
 ```bash
 cat << 'EOF' >> ~/.bashrc
-if [ -d "$HOME/.local/bin" ]; then
-    export PATH="$HOME/.local/bin:$PATH"
-fi
+add_to_path() {
+    if [ -d "$1" ]; then
+        case ":$PATH:" in
+            *:"$1":*) ;;
+            *) export PATH="$1:$PATH" ;;
+        esac
+    fi
+}
+
+# Add custom PATH bin
+add_to_path "$HOME/.local/bin"
 EOF
 ```
 

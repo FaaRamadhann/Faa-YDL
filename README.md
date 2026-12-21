@@ -37,6 +37,16 @@ Semua file jadi ada di **1 release**:
 | `faa-ytdownloader-termux-v1.0.2.zip` | Web UI Termux + CLI `fdl` (ekstrak, `npm install`, `node server.js`) |
 | `faa-ytdownloader-win-v1.0.2.zip` | Web UI Windows + CLI `fdl`/`fydl` (ekstrak, `install.bat` Run as admin, ketik `fydl`) |
 
+## CLI ONLY
+
+Universal command-line interface for **Faa YTDownloader**. The same Python CLI implementation is designed to run on:
+
+* Windows
+* Linux
+* Android through Termux
+
+The CLI uses `yt-dlp` to download media and `ffmpeg` for audio extraction/conversion. [`FaaDL-CLI`](FDL-CLI-README.md).
+
 ## Clone
 
 ```bash
